@@ -131,6 +131,57 @@ class TestDetector(unittest.TestCase):
             {"Port Scan", "SYN Flood", "ICMP Flood"},
         )
 
+    
+    def test_port_scan_below_threshold(self):
+        """14 distinct ports should not trigger a port scan alert."""
+        packets = [
+            make_packet(1, "10.0.0.66", "192.168.1.5", "TCP",
+                        dport=port, flags="S")
+            for port in range(20, 34)
+        ]
+
+        alerts = detect_port_scan(packets)
+        self.assertEqual(len(alerts), 0)
+
+    def test_port_scan_at_threshold(self):
+        """15 distinct ports should trigger a port scan alert."""
+        packets = [
+            make_packet(1, "10.0.0.66", "192.168.1.5", "TCP",
+                        dport=port, flags="S")
+            for port in range(20, 35)
+        ]
+
+        alerts = detect_port_scan(packets)
+        self.assertEqual(len(alerts), 1)
+
+    def test_syn_ack_is_not_counted(self):
+        """SYN-ACK packets should not count as SYN-only packets."""
+        packets = [
+            make_packet(1, "10.0.0.1", "192.168.1.5", "TCP",
+                        dport=80, flags="SA")
+            for _ in range(150)
+        ]
+
+        alerts = detect_syn_flood(packets)
+        self.assertEqual(len(alerts), 0)
+
+    def test_packets_in_separate_windows(self):
+        """Packets in different windows should be counted separately."""
+        packets = [
+            make_packet(9, "10.0.0.1", "192.168.1.5", "TCP",
+                        dport=80, flags="S")
+            for _ in range(50)
+        ]
+        packets.extend([
+            make_packet(10, "10.0.0.1", "192.168.1.5", "TCP",
+                        dport=80, flags="S")
+            for _ in range(50)
+        ])
+
+        alerts = detect_syn_flood(packets)
+        self.assertEqual(len(alerts), 0)
+
+
 
 if __name__ == "__main__":
     unittest.main()
