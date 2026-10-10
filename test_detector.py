@@ -181,6 +181,45 @@ class TestDetector(unittest.TestCase):
         alerts = detect_syn_flood(packets)
         self.assertEqual(len(alerts), 0)
 
+    def test_syn_flood_multiple_sources_displayed_cleanly(self):
+        """Multiple source IPs should be summarized as Multiple IPs."""
+        packets = [
+            make_packet(
+                time=i * 0.01,
+                src="10.0.0.1" if i % 2 == 0 else "10.0.0.2",
+                dst="192.168.1.5",
+                proto="TCP",
+                dport=80,
+                flags="S",
+            )
+            for i in range(100)
+        ]
+
+        alert = detect_syn_flood(packets)[0]
+
+        self.assertEqual(alert["source"], "Multiple IPs")
+        self.assertEqual(alert["target"], "192.168.1.5:80")
+        self.assertEqual(alert["detail"], "100 SYN packets in 10s")
+
+    def test_syn_flood_single_source_displays_ip(self):
+        """A single source IP should be displayed directly."""
+        packets = [
+            make_packet(
+                time=i * 0.01,
+                src="10.0.0.1",
+                dst="192.168.1.5",
+                proto="TCP",
+                dport=80,
+                flags="S",
+            )
+            for i in range(100)
+        ]
+
+        alert = detect_syn_flood(packets)[0]
+
+        self.assertEqual(alert["source"], "10.0.0.1")
+
+
 
 
 if __name__ == "__main__":

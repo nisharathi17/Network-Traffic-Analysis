@@ -98,15 +98,23 @@ def detect_syn_flood(packets):
     for (window, target, port), count in syn_counts.items():
         # Trigger an alert when the packet count reaches the configured limit.
         if count >= SYN_FLOOD_LIMIT:
+            # Get the unique source IPs contributing to this SYN flood.
+            source_ips = sources[(window, target, port)]
+
+            # Show the IP if there is only one source; otherwise keep it concise.
+            source_display = (
+                next(iter(source_ips))
+                if len(source_ips) == 1
+                else "Multiple IPs"
+            )
+
             # Create an alert containing the destination and contributing sources.
             alerts.append({
-                "type": "SYN Flood",  # Name of the detected attack.
-                "source": ", ".join(sorted(sources[(window, target, port)])),
-                # Sort the unique source IPs and join them into one string.
-                "target": f"{target}:{port}",  # Destination IP and port.
-                "time": window * WINDOW,  # Start time of the detection window.
+                "type": "SYN Flood",
+                "source": source_display,
+                "target": f"{target}:{port}",
+                "time": window * WINDOW,
                 "detail": f"{count} SYN packets in {WINDOW}s",
-                # Explain how many SYN packets were observed.
             })
 
     # Return all SYN flood alerts.
