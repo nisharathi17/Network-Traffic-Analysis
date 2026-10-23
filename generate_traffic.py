@@ -121,7 +121,17 @@ for i in range(120):
 
     add(packet, timestamp)
 
+# 5. Simulate a UDP flood: 150 packets targeting port 53 (DNS)
+for i in range(150):
+    src       = f"198.51.100.{random.randint(1, 254)}"
+    timestamp = START + 55 + i * 0.01          # starts at T+55 s
+    packet    = IP(src=src, dst=VICTIM) / UDP(
+        sport=random.randint(1024, 65535),
+        dport=53,
+    )
+    add(packet, timestamp)
 
+# Total packets is now ~870 (200 normal + 100 PS + 300 SYN + 120 ICMP + 150 UDP)
 # --------------------------------------------------
 # 5. Save all packets to a PCAP file
 # --------------------------------------------------

@@ -7,6 +7,7 @@ from detector import (
     detect_port_scan,
     detect_syn_flood,
     detect_icmp_flood,
+    detect_udp_flood,
     detect_all,
 )
 
@@ -220,7 +221,62 @@ class TestDetector(unittest.TestCase):
         self.assertEqual(alert["source"], "10.0.0.1")
 
 
+from detector import (
+    detect_port_scan, detect_syn_flood, detect_icmp_flood,
+    detect_udp_flood, detect_all,
+)
 
+# ------------------------------------------------------------------
+def test_udp_flood(self):
+    packets = [
+        make_packet(time=1, src=f"10.0.0.{i % 50 + 1}",
+                    dst="192.168.1.5", proto="UDP", dport=53)
+        for i in range(150)
+    ]
+    alerts = detect_udp_flood(packets)
+    self.assertEqual(len(alerts), 1)
+    self.assertEqual(alerts[0]["type"], "UDP Flood")
+
+def test_udp_flood_below_threshold(self):
+    packets = [
+        make_packet(time=1, src="10.0.0.1", dst="192.168.1.5",
+                    proto="UDP", dport=53)
+        for _ in range(99)
+    ]
+    self.assertEqual(len(detect_udp_flood(packets)), 0)
+
+def test_alert_has_severity(self):
+    packets = [
+        make_packet(1, "10.0.0.66", "192.168.1.5",
+                    "TCP", dport=p, flags="S")
+        for p in range(20, 40)
+    ]
+    alerts = detect_port_scan(packets)
+    self.assertIn("severity", alerts[0])
+    self.assertIn(alerts[0]["severity"], {"LOW", "MEDIUM", "HIGH"})
+
+def test_severity_high(self):
+    # 100 ports >> 5 × PORT_SCAN_LIMIT(15) → HIGH
+    packets = [
+        make_packet(1, "10.0.0.66", "192.168.1.5",
+                    "TCP", dport=p, flags="S")
+        for p in range(0, 100)
+    ]
+    self.assertEqual(detect_port_scan(packets)[0]["severity"], "HIGH")
+
+def test_detect_all_includes_udp_flood(self):
+    packets = []
+    packets += [make_packet(1, "10.0.0.66", "192.168.1.5",
+                            "TCP", dport=p, flags="S") for p in range(20)]
+    packets += [make_packet(2, f"10.0.0.{i%50+1}", "192.168.1.5",
+                            "TCP", dport=80, flags="S") for i in range(150)]
+    packets += [make_packet(3, "10.0.0.77", "192.168.1.5",
+                            "ICMP") for _ in range(60)]
+    packets += [make_packet(4, f"10.0.0.{i%50+1}", "192.168.1.5",
+                            "UDP", dport=53) for i in range(150)]
+    alerts = detect_all(packets)
+    types  = {a["type"] for a in alerts}
+    self.assertEqual(types, {"Port Scan", "SYN Flood", "ICMP Flood", "UDP Flood"})
 
 if __name__ == "__main__":
     unittest.main()
