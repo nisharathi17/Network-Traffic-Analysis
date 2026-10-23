@@ -1,2 +1,5 @@
 scapy
 matplotlib
+scikit-learn
+numpy
+pandas

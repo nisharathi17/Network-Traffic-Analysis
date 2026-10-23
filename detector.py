@@ -51,13 +51,18 @@ def detect_port_scan(packets):
         # Trigger an alert if the number of distinct ports reaches the limit.
         if len(ports) >= PORT_SCAN_LIMIT:
             # Append an alert dictionary using the project's agreed format.
+            severity = (
+                "HIGH"
+                if len(ports) >= 5 * PORT_SCAN_LIMIT
+                else "MEDIUM"
+            )
             alerts.append({
-                "type": "Port Scan",  # Name of the detected attack.
-                "source": source,  # IP address that performed the scan.
-                "target": target,  # IP address being scanned.
-                "time": window * WINDOW,  # Start time of the detection window.
+                "type": "Port Scan",
+                "source": source,
+                "target": target,
+                "time": window * WINDOW,
                 "detail": f"{len(ports)} different ports probed in {WINDOW}s",
-                # Explain how many distinct ports were probed.
+                "severity": severity,
             })
 
     # Return every port scan alert found in the supplied packets.
@@ -160,14 +165,78 @@ def detect_icmp_flood(packets):
     # Return all ICMP flood alerts.
     return alerts
 
+def detect_port_scan_broad(packets):
+    """Detect sources probing many distinct destination ports in 10 seconds."""
+    source_ports = defaultdict(set)
+    source_targets = defaultdict(set)
+
+    for packet in packets:
+        if packet["proto"] != "TCP" or packet["flags"] != "S":
+            continue
+
+        if packet.get("dport") is None:
+            continue
+
+        window = floor(packet["time"] / WINDOW)
+        key = (window, packet["src"])
+
+        source_ports[key].add(packet["dport"])
+        source_targets[key].add(packet["dst"])
+
+    alerts = []
+
+    for (window, source), ports in source_ports.items():
+        targets = source_targets[(window, source)]
+
+        # Trigger only when the source probes many ports or many targets.
+        if len(ports) >= PORT_SCAN_LIMIT and len(targets) >= 2:
+            alerts.append({
+                "type": "Distributed Port Scan",
+                "source": source,
+                "target": f"{len(targets)} targets",
+                "time": window * WINDOW,
+                "detail": (
+                    f"{len(ports)} distinct destination ports across "
+                    f"{len(targets)} targets in {WINDOW}s"
+                ),
+            })
+
+    return alerts
+
+def detect_udp_flood(packets):
+    """Detect unusually high UDP packet volume in a 10-second window."""
+    counts = defaultdict(int)
+    targets = {}
+
+    for packet in packets:
+        if packet["proto"] != "UDP":
+            continue
+
+        window = floor(packet["time"] / WINDOW)
+        key = (window, packet["dst"])
+        counts[key] += 1
+        targets[key] = packet["dst"]
+
+    alerts = []
+    for (window, target), count in counts.items():
+        if count >= 100:
+            alerts.append({
+                "type": "UDP Flood",
+                "source": "Multiple/Unknown",
+                "target": target,
+                "time": window * WINDOW,
+                "detail": f"{count} UDP packets in {WINDOW}s",
+            })
+
+    return alerts
 
 def detect_all(packets):
-    # Run all three detection functions and combine their alert lists.
     alerts = (
         detect_port_scan(packets)
+        + detect_port_scan_broad(packets)
         + detect_syn_flood(packets)
         + detect_icmp_flood(packets)
+        + detect_udp_flood(packets)
     )
 
-    # Sort alerts by their detection-window start time, earliest first.
     return sorted(alerts, key=lambda alert: alert["time"])
