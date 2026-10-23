@@ -2,14 +2,11 @@
 """Tests for the network traffic attack detector."""
 
 import unittest
-
 from detector import (
-    detect_port_scan,
-    detect_syn_flood,
-    detect_icmp_flood,
-    detect_udp_flood,
-    detect_all,
+    detect_port_scan, detect_syn_flood, detect_icmp_flood,
+    detect_udp_flood, detect_all,
 )
+
 
 
 def make_packet(time, src, dst, proto, dport=None, flags=""):
