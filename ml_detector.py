@@ -72,9 +72,9 @@ def train_model(normal_packets):
     sklearn.ensemble.IsolationForest  (fitted)
     """
     _, X = _extract_windows(normal_packets)
-    if len(X) < 5:
+    if len(X) < 1:
         raise ValueError(
-            "Need at least 5 windows of normal traffic to train. "
+            "Need at least 1 window of normal traffic to train. "
             "Provide a longer normal pcap or the first 30% of the traffic file."
         )
     model = IsolationForest(
